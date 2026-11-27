@@ -24,6 +24,7 @@ static Message s_messages[NUM_MESSAGES] = {
   {"Dad", "Call me back"},    {"Eli", "Game tonight"}, {"Fern", "Thanks!"},
 };
 static PillMenuLevel *s_root;
+static PillMenuTheme s_theme = PillMenuThemeLight;
 static const char *const s_replies[] = {"Yes", "No", "On my way", "Thanks!"};
 static const char *const s_snoozes[] = {"5 minutes", "15 minutes", "1 hour", "Tomorrow"};
 
@@ -50,6 +51,19 @@ static void prv_mark(PillMenu *menu, const PillMenuItem *item, void *context) {
 static void prv_ask_delete(PillMenu *menu, const PillMenuItem *item, void *context) {
 }
 
+// The list and the menu follow the theme, as with the system dark mode
+static void prv_apply_theme(void) {
+  const bool dark = s_theme == PillMenuThemeDark;
+  window_set_background_color(s_window, dark ? GColorBlack : GColorWhite);
+  menu_layer_set_normal_colors(s_menu_layer, dark ? GColorBlack : GColorWhite,
+                               dark ? GColorWhite : GColorBlack);
+}
+
+static void prv_toggle_theme(PillMenu *menu, const PillMenuItem *item, void *context) {
+  s_theme = (s_theme == PillMenuThemeDark) ? PillMenuThemeLight : PillMenuThemeDark;
+  prv_apply_theme();
+}
+
 static void prv_open(PillMenuLevel *root, MenuLayer *origin);
 
 static void prv_did_close(PillMenu *menu, const PillMenuItem *performed, void *context) {
@@ -74,12 +88,14 @@ static PillMenuLevel *prv_build(void) {
   for (unsigned i = 0; i < ARRAY_LENGTH(s_snoozes); i++) {
     pill_menu_level_add_action(snoozes, s_snoozes[i], prv_snooze, (void *)s_snoozes[i]);
   }
-  PillMenuLevel *root = pill_menu_level_create(5);
+  PillMenuLevel *root = pill_menu_level_create(6);
   pill_menu_level_add_child(root, replies, "Reply");
   pill_menu_level_add_child(root, snoozes, "Snooze");
   pill_menu_level_add_action(root, "Mark as read", prv_mark, NULL);
   pill_menu_level_add_action(root, "Archive", prv_mark, NULL);
   pill_menu_level_add_action(root, "Delete conversation", prv_ask_delete, (void *)prv_ask_delete);
+  pill_menu_level_add_action(root, (s_theme == PillMenuThemeDark) ? "Light theme" : "Dark theme",
+                             prv_toggle_theme, NULL);
   return root;
 }
 
@@ -94,6 +110,7 @@ static void prv_open(PillMenuLevel *root, MenuLayer *origin) {
     .window = s_window,
     .menu_layer = origin,
     .icon_resource_id = RESOURCE_ID_MORE_ICON,
+    .theme = s_theme,
   };
   if (!pill_menu_open(&config)) {
     pill_menu_hierarchy_destroy(root, NULL, NULL);
@@ -135,7 +152,7 @@ static void prv_window_load(Window *window) {
 #if PBL_ROUND
   menu_layer_set_center_focused(s_menu_layer, true);
 #endif
-  menu_layer_set_normal_colors(s_menu_layer, GColorBlack, GColorWhite);
+  prv_apply_theme();
   menu_layer_set_highlight_colors(s_menu_layer, HIGHLIGHT, GColorWhite);
   menu_layer_set_click_config_onto_window(s_menu_layer, window);
   layer_add_child(root, menu_layer_get_layer(s_menu_layer));
@@ -147,7 +164,6 @@ static void prv_window_unload(Window *window) {
 
 int main(void) {
   s_window = window_create();
-  window_set_background_color(s_window, GColorBlack);
   window_set_window_handlers(s_window, (WindowHandlers){
                                          .load = prv_window_load,
                                          .unload = prv_window_unload,

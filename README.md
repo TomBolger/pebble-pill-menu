@@ -13,6 +13,13 @@ Closing plays the opening backwards, into the row:
 
 ![Closing on Gabbro](docs/gabbro-close.png)
 
+Light and dark themes, as the firmware's round menus look with the system dark
+mode off and on:
+
+![Light theme on Gabbro](docs/gabbro-light.png)
+
+![Dark theme on Gabbro](docs/gabbro-dark.png)
+
 Chalk, with the same geometry scaled to its 180 px screen:
 
 ![Opening on Chalk](docs/chalk-open.png)
@@ -171,12 +178,46 @@ All optional, and ignored on rectangular watches:
 | `window` | The window to open over; the top window by default. |
 | `menu_layer` | Grow out of this menu's selected row. The menu finds the highlight on screen in `colors.background`, so set that to the menu's highlight colour. |
 | `origin` | Or give the shape to grow out of yourself, a `GRect` and corner radius in window coordinates, e.g. a selected message bubble. |
+| `theme` | `PillMenuThemeLight` (the default) or `PillMenuThemeDark`. |
 | `icon_resource_id` | A PDC image (`"type": "raw"` resource) held by the circle. |
-| `rows` | Background and text colour of the rows, black and white by default. |
+| `icon_bitmap`, `icon_tint` | Or a `GBitmap` held by the circle, such as a PNG resource, optionally recoloured. |
+| `rows` | Background and text colour of the rows, overriding the theme. |
 | `vibe_at_ends` | Pulse when Up or Down is pressed at an end of the list. |
 
 Without `menu_layer` or `origin`, a small circle grows in from just above the
 screen and swings round to the left edge.
+
+### Themes
+
+The firmware draws its round menus' rows black on white, or white on black
+with the system dark mode on. In both, the circle and the selected row's pill
+are the highlight colour, with white text, and the icon keeps its own colours.
+`theme` picks the rows' colours:
+
+| | Light (default) | Dark |
+| --- | --- | --- |
+| Rows' background | white | black |
+| Rows' text | black | white |
+| Circle, selected pill, grid disc (`colors.background`) | black, unless given | white, unless given |
+| Selected text (`colors.foreground`) | black or white, whichever reads, unless given | the same |
+
+Explicit `colors` and `rows` override the theme. The firmware defaults to dark
+mode off, hence light. To follow your app's own dark setting, pass it in each
+config, including menus you open from `did_close`. On firmware with the
+`DarkModeService` you can follow the system setting with
+`dark_mode_service_peek()`.
+
+On rectangular watches the theme does nothing: the SDK `ActionMenu` has no
+theme to pass it to.
+
+### Bitmap icons
+
+`icon_bitmap` takes a palettized or 8-bit `GBitmap`, such as a PNG resource,
+when you have no PDC icon. The menu copies it on opening, with `icon_tint`
+applied to its opaque pixels, so you may destroy yours in `did_close`. The
+firmware scales PDC icons point by point as the circle grows; a bitmap is
+scaled by nearest pixel instead. It is below full size only for the first
+few frames of the motion.
 
 ### Differences from ActionMenu
 

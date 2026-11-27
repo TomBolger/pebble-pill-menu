@@ -110,6 +110,9 @@ struct PillMenu {
 
   GDrawCommandImage *icon;
   GDrawCommandImage *scaled_icon;
+  //! A bitmap icon: a tinted copy of the app's, and the copy it is scaled into, sharing its palette
+  GBitmap *bitmap_icon;
+  GBitmap *scaled_bitmap;
 
   const PillMenuLevel *levels[MAX_DEPTH];
   uint16_t selected[MAX_DEPTH];
@@ -580,9 +583,157 @@ static void prv_capture(PillMenu *menu, GContext *ctx) {
 // ---------------------------------------------------------------------------------------------
 // Drawing
 
+// ---------------------------------------------------------------------------------------------
+// Bitmap icon
+
+//! Bits per pixel of the formats a bitmap icon is copied and scaled in, 0 for the others
+static uint8_t prv_bits_per_pixel(GBitmapFormat format) {
+  switch (format) {
+    case GBitmapFormat1BitPalette:
+      return 1;
+    case GBitmapFormat2BitPalette:
+      return 2;
+    case GBitmapFormat4BitPalette:
+      return 4;
+    case GBitmapFormat8Bit:
+      return 8;
+    default:
+      return 0;
+  }
+}
+
+//! Pixel \a x of a row, the first pixel in the most significant bits
+static uint8_t prv_get_pixel(const uint8_t *row, int16_t x, uint8_t bpp) {
+  if (bpp == 8) {
+    return row[x];
+  }
+  const int16_t per_byte = 8 / bpp;
+  const uint8_t shift = (uint8_t)(8 - (bpp * ((x % per_byte) + 1)));
+  return (uint8_t)((row[x / per_byte] >> shift) & ((1 << bpp) - 1));
+}
+
+static void prv_set_pixel(uint8_t *row, int16_t x, uint8_t bpp, uint8_t value) {
+  if (bpp == 8) {
+    row[x] = value;
+    return;
+  }
+  const int16_t per_byte = 8 / bpp;
+  const uint8_t shift = (uint8_t)(8 - (bpp * ((x % per_byte) + 1)));
+  const uint8_t mask = (uint8_t)(((1 << bpp) - 1) << shift);
+  row[x / per_byte] = (uint8_t)((row[x / per_byte] & ~mask) | ((value << shift) & mask));
+}
+
+//! \a color in \a tint, keeping its alpha; as it is if \a tint is clear or it is transparent
+static GColor8 prv_tinted(GColor8 color, GColor8 tint) {
+  if (!(tint.argb & 0xc0) || !(color.argb & 0xc0)) {
+    return color;
+  }
+  return (GColor8){.argb = (uint8_t)((color.argb & 0xc0) | (tint.argb & 0x3f))};
+}
+
+//! Copies the app's bitmap icon, tinted, and makes the copy it is scaled into
+static void prv_prepare_bitmap_icon(PillMenu *menu) {
+  GBitmap *source = menu->config.icon_bitmap;
+  const GBitmapFormat format = gbitmap_get_format(source);
+  const uint8_t bpp = prv_bits_per_pixel(format);
+  if (!bpp) {
+    return;
+  }
+  const GRect bounds = gbitmap_get_bounds(source);
+  const GColor8 tint = menu->config.icon_tint;
+  GColor8 *palette = NULL;
+  if (format != GBitmapFormat8Bit) {
+    const int colors = 1 << bpp;
+    palette = malloc((size_t)colors * sizeof(GColor8));
+    if (!palette) {
+      return;
+    }
+    const GColor8 *from = gbitmap_get_palette(source);
+    for (int i = 0; i < colors; i++) {
+      palette[i] = prv_tinted(from[i], tint);
+    }
+    menu->bitmap_icon = gbitmap_create_blank_with_palette(bounds.size, format, palette, true);
+    if (!menu->bitmap_icon) {
+      free(palette);
+      return;
+    }
+    menu->scaled_bitmap = gbitmap_create_blank_with_palette(bounds.size, format, palette, false);
+  } else {
+    menu->bitmap_icon = gbitmap_create_blank(bounds.size, format);
+    menu->scaled_bitmap = gbitmap_create_blank(bounds.size, format);
+  }
+  if (!menu->bitmap_icon) {
+    return;
+  }
+  const uint8_t *in = gbitmap_get_data(source);
+  uint8_t *out = gbitmap_get_data(menu->bitmap_icon);
+  const uint16_t in_stride = gbitmap_get_bytes_per_row(source);
+  const uint16_t out_stride = gbitmap_get_bytes_per_row(menu->bitmap_icon);
+  for (int16_t y = 0; y < bounds.size.h; y++) {
+    const uint8_t *in_row = in + ((bounds.origin.y + y) * in_stride);
+    uint8_t *out_row = out + (y * out_stride);
+    for (int16_t x = 0; x < bounds.size.w; x++) {
+      uint8_t value = prv_get_pixel(in_row, bounds.origin.x + x, bpp);
+      if (!palette) {
+        value = prv_tinted((GColor8){.argb = value}, tint).argb;
+      }
+      prv_set_pixel(out_row, x, bpp, value);
+    }
+  }
+}
+
+static void prv_destroy_bitmap_icon(PillMenu *menu) {
+  // The scaled copy shares the palette the icon frees
+  gbitmap_destroy(menu->scaled_bitmap);
+  gbitmap_destroy(menu->bitmap_icon);
+  menu->scaled_bitmap = NULL;
+  menu->bitmap_icon = NULL;
+}
+
+//! The bitmap icon at \a scale thousandths of its size, scaled by nearest pixel, as the PDC icon
+//! is scaled point by point
+static void prv_draw_bitmap_icon(PillMenu *menu, GContext *ctx, GPoint center, int32_t scale) {
+  GBitmap *icon = menu->bitmap_icon;
+  if (!icon || (scale <= 0)) {
+    return;
+  }
+  const GSize size = gbitmap_get_bounds(icon).size;
+  GBitmap *drawn = icon;
+  GSize drawn_size = size;
+  if ((scale < 1000) && menu->scaled_bitmap) {
+    drawn_size = GSize(size.w * scale / 1000, size.h * scale / 1000);
+    if ((drawn_size.w <= 0) || (drawn_size.h <= 0)) {
+      return;
+    }
+    const uint8_t bpp = prv_bits_per_pixel(gbitmap_get_format(icon));
+    const uint8_t *in = gbitmap_get_data(icon);
+    uint8_t *out = gbitmap_get_data(menu->scaled_bitmap);
+    const uint16_t in_stride = gbitmap_get_bytes_per_row(icon);
+    const uint16_t out_stride = gbitmap_get_bytes_per_row(menu->scaled_bitmap);
+    for (int16_t y = 0; y < drawn_size.h; y++) {
+      const uint8_t *in_row = in + ((y * size.h / drawn_size.h) * in_stride);
+      uint8_t *out_row = out + (y * out_stride);
+      for (int16_t x = 0; x < drawn_size.w; x++) {
+        prv_set_pixel(out_row, x, bpp, prv_get_pixel(in_row, x * size.w / drawn_size.w, bpp));
+      }
+    }
+    gbitmap_set_bounds(menu->scaled_bitmap, GRect(0, 0, drawn_size.w, drawn_size.h));
+    drawn = menu->scaled_bitmap;
+  }
+  graphics_context_set_compositing_mode(ctx, GCompOpSet);
+  graphics_draw_bitmap_in_rect(
+      ctx, drawn,
+      GRect(center.x - drawn_size.w / 2, center.y - drawn_size.h / 2, drawn_size.w, drawn_size.h));
+  graphics_context_set_compositing_mode(ctx, GCompOpAssign);
+}
+
 static void prv_draw_icon(PillMenu *menu, GContext *ctx, GPoint center, int32_t scale) {
   GDrawCommandImage *icon = menu->icon;
-  if (!icon || (scale <= 0)) {
+  if (!icon) {
+    prv_draw_bitmap_icon(menu, ctx, center, scale);
+    return;
+  }
+  if (scale <= 0) {
     return;
   }
   const GSize size = gdraw_command_image_get_bounds_size(icon);
@@ -1120,6 +1271,7 @@ static void prv_destroy(PillMenu *menu) {
   if (menu->icon) {
     gdraw_command_image_destroy(menu->icon);
   }
+  prv_destroy_bitmap_icon(menu);
   free(menu->label_widths);
   free(menu->content);
   if (s_menu == menu) {
@@ -1456,12 +1608,15 @@ PillMenu *pill_menu_open(PillMenuConfig *config) {
   menu->root_bounds = layer_get_bounds(root_layer);
   menu->open = true;
 
-  const bool has_color = config->colors.background.argb & 0xc0;
-  menu->color = has_color ? config->colors.background : GColorWhite;
+  // The theme's colours, where none are given
+  const bool dark = config->theme == PillMenuThemeDark;
+  const GColor theme_bg = dark ? GColorBlack : GColorWhite;
+  const GColor theme_fg = dark ? GColorWhite : GColorBlack;
+  menu->color = (config->colors.background.argb & 0xc0) ? config->colors.background : theme_fg;
   menu->text_color = (config->colors.foreground.argb & 0xc0) ? config->colors.foreground
                                                              : gcolor_legible_over(menu->color);
-  menu->background = (config->rows.background.argb & 0xc0) ? config->rows.background : GColorBlack;
-  menu->foreground = (config->rows.foreground.argb & 0xc0) ? config->rows.foreground : GColorWhite;
+  menu->background = (config->rows.background.argb & 0xc0) ? config->rows.background : theme_bg;
+  menu->foreground = (config->rows.foreground.argb & 0xc0) ? config->rows.foreground : theme_fg;
   menu->font = (PillFont){fonts_get_system_font(FONT_KEY_GOTHIC_24_BOLD), 24};
   menu->small_font = (PillFont){fonts_get_system_font(FONT_KEY_GOTHIC_18_BOLD), 18};
   menu->row_height = 24 + ROW_PADDING;
@@ -1471,6 +1626,9 @@ PillMenu *pill_menu_open(PillMenuConfig *config) {
     if (menu->icon) {
       menu->scaled_icon = gdraw_command_image_create_with_resource(config->icon_resource_id);
     }
+  }
+  if (!menu->icon && config->icon_bitmap) {
+    prv_prepare_bitmap_icon(menu);
   }
 
   if (config->origin.box.size.w > 0 && config->origin.box.size.h > 0) {

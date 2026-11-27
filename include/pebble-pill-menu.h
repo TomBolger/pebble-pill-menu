@@ -34,6 +34,15 @@ typedef ActionMenuLevelDisplayMode PillMenuLevelDisplayMode;
 #define PillMenuLevelDisplayModeWide ActionMenuLevelDisplayModeWide
 #define PillMenuLevelDisplayModeThin ActionMenuLevelDisplayModeThin
 
+//! How the rows look on round watches, as the firmware's round action menus look with the system
+//! dark mode off or on
+typedef enum {
+  //! Black text on white, the default
+  PillMenuThemeLight = 0,
+  //! White text on black
+  PillMenuThemeDark,
+} PillMenuTheme;
+
 #if PBL_ROUND
 struct PillMenu;
 typedef struct PillMenu PillMenu;
@@ -60,10 +69,11 @@ typedef struct PillMenuConfig {
   const PillMenuLevel *root_level;
   void *context;
   struct {
-    //! Round: the circle and the selected row's pill. Match your MenuLayer's highlight colour
-    //! when opening from one.
+    //! Round: the circle, the selected row's pill and the selected grid item's disc. Match your
+    //! MenuLayer's highlight colour when opening from one. Black in the light theme and white in
+    //! the dark one if left clear.
     GColor background;
-    //! Round: the selected row's text
+    //! Round: the selected row's text; black or white, whichever reads on .background, if clear
     GColor foreground;
   } colors;
   PillMenuDidCloseCb will_close;
@@ -80,9 +90,18 @@ typedef struct PillMenuConfig {
   //! Without an origin: find the highlight of this menu's selected row on screen, in
   //! .colors.background, and grow out of it
   MenuLayer *menu_layer;
+  //! Light or dark rows; .rows overrides either colour
+  PillMenuTheme theme;
   //! A PDC image resource held by the circle; 0 for none
   uint32_t icon_resource_id;
-  //! Behind the rows and their text; black and white if left clear
+  //! Or a palettized or 8-bit bitmap held by the circle, when there is no PDC icon. It is copied
+  //! when the menu opens, so yours stays yours to destroy. It grows in through the opening,
+  //! scaled by nearest pixel.
+  GBitmap *icon_bitmap;
+  //! The bitmap icon's opaque pixels drawn in this colour, keeping their alpha; as they are if
+  //! clear
+  GColor icon_tint;
+  //! Behind the rows and their text; from .theme if left clear
   struct {
     GColor background;
     GColor foreground;
@@ -96,7 +115,7 @@ typedef struct PillMenuConfig {
 char *pill_menu_item_get_label(const PillMenuItem *item);
 void *pill_menu_item_get_action_data(const PillMenuItem *item);
 PillMenuLevel *pill_menu_level_create(uint16_t max_items);
-//! Accepted for compatibility: Thin levels are drawn as rows too
+//! Thin levels are a grid, three to a row
 void pill_menu_level_set_display_mode(PillMenuLevel *level, PillMenuLevelDisplayMode display_mode);
 PillMenuItem *pill_menu_level_add_action(PillMenuLevel *level, const char *label,
                                          PillMenuPerformActionCb cb, void *action_data);
