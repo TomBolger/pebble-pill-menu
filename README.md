@@ -204,8 +204,10 @@ On round watches:
   draws them on round. Up and Down move one item at a time, and the selected
   item sits on a disc in the menu colour.
 - **Touch (gabbro):** tap a row, drag to move, swipe right to close, with the
-  SDK's gesture recognizers. While open, the window's touch bridge is turned
-  off, and back on when the menu closes. Not yet tried on a watch.
+  SDK's gesture recognizers. The firmware hands an app's recognizers touches
+  only once the app has called `app_touch_navigation_enable(true)` and the user
+  has Touch on, as for a MenuLayer. While open, the window's touch bridge is
+  turned off, and back on when the menu closes. Not yet tried on a watch.
 - **A held Select.** If your window subscribes a long click on Select, the SDK
   holds single clicks back until the button comes up, which delays opening.
 
