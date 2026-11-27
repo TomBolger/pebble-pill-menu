@@ -183,6 +183,7 @@ All optional, and ignored on rectangular watches:
 | `icon_bitmap`, `icon_tint` | Or a `GBitmap` held by the circle, such as a PNG resource, optionally recoloured. |
 | `rows` | Background and text colour of the rows, overriding the theme. |
 | `vibe_at_ends` | Pulse when Up or Down is pressed at an end of the list. |
+| `touch_bridge_disabled` | Set if your window keeps its touch bridge disabled, so the menu leaves it so when it closes. |
 
 Without `menu_layer` or `origin`, a small circle grows in from just above the
 screen and swings round to the left edge.
@@ -203,7 +204,8 @@ are the highlight colour, with white text, and the icon keeps its own colours.
 
 Explicit `colors` and `rows` override the theme. The firmware defaults to dark
 mode off, hence light. To follow your app's own dark setting, pass it in each
-config, including menus you open from `did_close`. On firmware with the
+config, including menus you open from `did_close`. If it can change while a
+menu is open, call `pill_menu_set_colors()` to recolour that menu. On firmware with the
 `DarkModeService` you can follow the system setting with
 `dark_mode_service_peek()`.
 

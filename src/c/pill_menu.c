@@ -1201,7 +1201,7 @@ static void prv_touch_register(PillMenu *menu) {
 }
 
 static void prv_touch_deregister(PillMenu *menu) {
-  window_set_touch_bridge_disabled(menu->window, false);
+  window_set_touch_bridge_disabled(menu->window, menu->config.touch_bridge_disabled);
   s_detach.window = menu->window;
   s_detach.recognizers[0] = menu->tap;
   s_detach.recognizers[1] = menu->pan;
@@ -1533,6 +1533,33 @@ PillMenuLevel *pill_menu_get_root_level(PillMenu *menu) {
   return menu ? (PillMenuLevel *)menu->config.root_level : NULL;
 }
 
+//! The colours of the menu's config, the theme's where none are given
+static void prv_apply_colors(PillMenu *menu) {
+  const PillMenuConfig *config = &menu->config;
+  const bool dark = config->theme == PillMenuThemeDark;
+  const GColor theme_bg = dark ? GColorBlack : GColorWhite;
+  const GColor theme_fg = dark ? GColorWhite : GColorBlack;
+  menu->color = (config->colors.background.argb & 0xc0) ? config->colors.background : theme_fg;
+  menu->text_color = (config->colors.foreground.argb & 0xc0) ? config->colors.foreground
+                                                             : gcolor_legible_over(menu->color);
+  menu->background = (config->rows.background.argb & 0xc0) ? config->rows.background : theme_bg;
+  menu->foreground = (config->rows.foreground.argb & 0xc0) ? config->rows.foreground : theme_fg;
+}
+
+void pill_menu_set_colors(PillMenu *menu, PillMenuTheme theme, GColor background,
+                          GColor foreground) {
+  if (!menu || !menu->open) {
+    return;
+  }
+  menu->config.theme = theme;
+  menu->config.colors.background = background;
+  menu->config.colors.foreground = foreground;
+  prv_apply_colors(menu);
+  // The window under the menu changes too: its old background must not slide by on closing
+  menu->cover.argb = 0;
+  layer_mark_dirty(menu->layer);
+}
+
 void pill_menu_freeze(PillMenu *menu) {
   if (menu) {
     menu->frozen = true;
@@ -1608,15 +1635,7 @@ PillMenu *pill_menu_open(PillMenuConfig *config) {
   menu->root_bounds = layer_get_bounds(root_layer);
   menu->open = true;
 
-  // The theme's colours, where none are given
-  const bool dark = config->theme == PillMenuThemeDark;
-  const GColor theme_bg = dark ? GColorBlack : GColorWhite;
-  const GColor theme_fg = dark ? GColorWhite : GColorBlack;
-  menu->color = (config->colors.background.argb & 0xc0) ? config->colors.background : theme_fg;
-  menu->text_color = (config->colors.foreground.argb & 0xc0) ? config->colors.foreground
-                                                             : gcolor_legible_over(menu->color);
-  menu->background = (config->rows.background.argb & 0xc0) ? config->rows.background : theme_bg;
-  menu->foreground = (config->rows.foreground.argb & 0xc0) ? config->rows.foreground : theme_fg;
+  prv_apply_colors(menu);
   menu->font = (PillFont){fonts_get_system_font(FONT_KEY_GOTHIC_24_BOLD), 24};
   menu->small_font = (PillFont){fonts_get_system_font(FONT_KEY_GOTHIC_18_BOLD), 18};
   menu->row_height = 24 + ROW_PADDING;

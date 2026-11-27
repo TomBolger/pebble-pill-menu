@@ -108,6 +108,9 @@ typedef struct PillMenuConfig {
   } rows;
   //! Pulse at either end of the list, as menus do when the user asks for it
   bool vibe_at_ends;
+  //! Set if the window keeps its touch bridge disabled, so the menu leaves it so on closing. The
+  //! menu disables it while open, as the window's touch handling would act on what is under it.
+  bool touch_bridge_disabled;
 } PillMenuConfig;
 
 #if PBL_ROUND
@@ -134,6 +137,10 @@ void pill_menu_unfreeze(PillMenu *menu);
 void pill_menu_set_result_window(PillMenu *menu, Window *result_window);
 //! Closes the menu; not animated, it also ends a closing that is playing
 void pill_menu_close(PillMenu *menu, bool animated);
+//! Recolours an open menu, as with \a theme and colors \a background and \a foreground in its
+//! config (clear for the theme's), for example when your app's dark mode changes while it is open
+void pill_menu_set_colors(PillMenu *menu, PillMenuTheme theme, GColor background,
+                          GColor foreground);
 
 #else
 
@@ -200,6 +207,11 @@ static inline void pill_menu_unfreeze(PillMenu *menu) {
 
 static inline void pill_menu_set_result_window(PillMenu *menu, Window *result_window) {
   action_menu_set_result_window(menu, result_window);
+}
+
+//! The ActionMenu has no colours to change once open
+static inline void pill_menu_set_colors(PillMenu *menu, PillMenuTheme theme, GColor background,
+                                        GColor foreground) {
 }
 
 static inline void pill_menu_close(PillMenu *menu, bool animated) {
