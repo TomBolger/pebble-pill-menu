@@ -1,0 +1,30 @@
+{
+  "name": "pebble-pill-menu",
+  "author": "Tom Bolger <tombolger@gmail.com>",
+  "version": "1.0.0",
+  "description": "The PebbleOS round action menu for apps: a near drop-in for ActionMenu",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/TomBolger/pebble-pill-menu.git"
+  },
+  "files": ["dist.zip"],
+  "keywords": ["pebble-package", "action-menu", "round"],
+  "dependencies": {},
+  "pebble": {
+    "projectType": "package",
+    "sdkVersion": "3",
+    "targetPlatforms": [
+      "aplite",
+      "basalt",
+      "chalk",
+      "diorite",
+      "emery",
+      "flint",
+      "gabbro"
+    ],
+    "resources": {
+      "media": []
+    }
+  }
+}

@@ -1,0 +1,7 @@
+build/
+dist/
+node_modules/
+.lock-waf*
+example/build/
+example/node_modules/
+example/package-lock.json
