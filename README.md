@@ -21,6 +21,10 @@ Emery, and every other rectangular watch: the SDK `ActionMenu`, from the same ca
 
 ![The ActionMenu on Emery](docs/emery-fallback.png)
 
+`Thin` levels, such as emoji, are a grid:
+
+![An emoji grid on Gabbro](docs/gabbro-grid.png)
+
 ## Platforms
 
 | Platform | Shape | What you get |
@@ -32,10 +36,11 @@ Emery, and every other rectangular watch: the SDK `ActionMenu`, from the same ca
 The firmware draws this menu on round watches only and uses its `ActionMenu` on
 rectangular ones, so this package does the same.
 
-Added code: about 7.3 KB on gabbro and 6.7 KB on chalk, and nothing on rectangular
+Added code: about 8 KB on gabbro and 7.3 KB on chalk, and nothing on rectangular
 platforms. While open, the menu takes a few hundred bytes of heap plus a snapshot
-of the row it opened from, one byte per pixel: at most about 11 KB on gabbro and
-8 KB on chalk.
+of the part of its origin that is on screen, one byte per pixel: about 11 KB for
+a list row on gabbro, 8 KB on chalk. A taller origin, such as a long message,
+takes at most half the free heap and never more than 32 KB.
 
 ## Install
 
@@ -194,7 +199,10 @@ On round watches:
 - **Levels are not ActionMenuLevels on round.** Don't mix the two, or poke at
   their fields.
 - `align` is ignored: rows are laid out around the middle of the screen.
-  `Thin` levels are drawn as rows. There are no separators.
+  There are no separators.
+- **`Thin` levels are a grid**, three to a row, as the firmware's ActionMenu
+  draws them on round. Up and Down move one item at a time, and the selected
+  item sits on a disc in the menu colour.
 - **Touch (gabbro):** tap a row, drag to move, swipe right to close, with the
   SDK's gesture recognizers. While open, the window's touch bridge is turned
   off, and back on when the menu closes. Not yet tried on a watch.

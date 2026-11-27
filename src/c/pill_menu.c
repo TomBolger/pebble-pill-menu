@@ -52,6 +52,8 @@
 #define GLIDE_MS        150
 #define CLICK_REPEAT_MS 100
 #define MAX_DEPTH       4
+//! Thin levels have this many items to a row
+#define GRID_COLUMNS 3
 
 #define MIN(a, b)        (((a) < (b)) ? (a) : (b))
 #define MAX(a, b)        (((a) > (b)) ? (a) : (b))
@@ -628,22 +630,93 @@ static int16_t prv_label_width(PillMenu *menu, uint16_t i) {
   return size.w;
 }
 
+//! Items side by side on a row: Thin levels are a grid, as the ActionMenu draws them on round
+static uint16_t prv_columns(PillMenu *menu) {
+  const PillMenuLevel *level = prv_level(menu);
+  if (level->display_mode != PillMenuLevelDisplayModeThin) {
+    return 1;
+  }
+  return (uint16_t)CLAMP(level->num_items, 1, GRID_COLUMNS);
+}
+
+static uint16_t prv_row_count(PillMenu *menu) {
+  const uint16_t columns = prv_columns(menu);
+  return (uint16_t)((prv_count(menu) + columns - 1) / columns);
+}
+
+//! Where row \a row is now, and how wide, kept inside the round screen at its height
+static bool prv_row_span(PillMenu *menu, uint16_t row, int32_t *center_y, int32_t *left,
+                         int32_t *right) {
+  const int16_t row_height = menu->row_height;
+  *center_y = CENTER_Y + ((int32_t)row - EDGE_ROWS) * row_height - menu->list_pos;
+  if ((*center_y + (row_height / 2) < 0) || (*center_y - (row_height / 2) > PBL_DISPLAY_HEIGHT)) {
+    return false;
+  }
+  const int32_t dy = *center_y - CENTER_Y;
+  const int32_t half_chord = prv_isqrt(MAX((int64_t)SCREEN_RADIUS * SCREEN_RADIUS - dy * dy, 0));
+  *left = MAX(CENTER_X - half_chord + ROW_EDGE_GAP, TEXT_LEFT);
+  *right = MIN(CENTER_X + half_chord - ROW_EDGE_GAP, TEXT_RIGHT);
+  return (*right - *left) >= ROW_MIN_WIDTH;
+}
+
+//! The columns of a grid, the same on every row so they line up: as wide as the screen is at the
+//! middle of the rows above and below the middle one
+static void prv_grid_span(PillMenu *menu, int32_t *left, int32_t *right) {
+  const int32_t dy = (EDGE_ROWS * menu->row_height) - (menu->row_height / 2);
+  const int32_t half_chord = prv_isqrt(MAX((int64_t)SCREEN_RADIUS * SCREEN_RADIUS - dy * dy, 0));
+  *left = MAX(CENTER_X - half_chord + ROW_EDGE_GAP, TEXT_LEFT);
+  *right = MIN(CENTER_X + half_chord - ROW_EDGE_GAP, TEXT_RIGHT);
+}
+
+//! A grid row: each item centred in its cell, the selected one on a disc
+static void prv_draw_grid_row(PillMenu *menu, GContext *ctx, uint16_t row, int32_t center_y,
+                              int16_t shift) {
+  int32_t left;
+  int32_t right;
+  prv_grid_span(menu, &left, &right);
+  const PillMenuLevel *level = prv_level(menu);
+  const uint16_t columns = prv_columns(menu);
+  const int16_t pill_height = menu->row_height - ROW_PILL_PADDING;
+  const int32_t cell_w = (right - left) / columns;
+  for (uint16_t c = 0; c < columns; c++) {
+    const uint16_t i = (uint16_t)(row * columns + c);
+    if (i >= level->num_items) {
+      break;
+    }
+    const int32_t cell_x = left + shift + (c * cell_w);
+    if (i == prv_selected(menu)) {
+      graphics_context_set_fill_color(ctx, menu->color);
+      graphics_fill_rect(ctx,
+                         GRect(cell_x + ((cell_w - pill_height) / 2), center_y - (pill_height / 2),
+                               pill_height, pill_height),
+                         pill_height / 2, GCornersAll);
+      graphics_context_set_text_color(ctx, menu->text_color);
+    } else {
+      graphics_context_set_text_color(ctx, menu->foreground);
+    }
+    const char *label = level->items[i].label;
+    graphics_draw_text(
+        ctx, label ? label : "", menu->font.font,
+        GRect(cell_x, center_y - (menu->font.points * 7 / 10), cell_w, menu->font.points + 8),
+        GTextOverflowModeTrailingEllipsis, GTextAlignmentCenter, NULL);
+  }
+}
+
 static void prv_draw_rows(PillMenu *menu, GContext *ctx, int16_t shift) {
   const PillMenuLevel *level = prv_level(menu);
   const uint16_t selected = prv_selected(menu);
-  const int16_t row_height = menu->row_height;
-  const int16_t pill_height = row_height - ROW_PILL_PADDING;
-  for (uint16_t i = 0; i < level->num_items; i++) {
-    const int32_t center_y = CENTER_Y + ((int32_t)i - EDGE_ROWS) * row_height - menu->list_pos;
-    if ((center_y + (row_height / 2) < 0) || (center_y - (row_height / 2) > PBL_DISPLAY_HEIGHT)) {
+  const int16_t pill_height = menu->row_height - ROW_PILL_PADDING;
+  const bool grid = prv_columns(menu) > 1;
+  const uint16_t rows = prv_row_count(menu);
+  for (uint16_t i = 0; i < rows; i++) {
+    int32_t center_y;
+    int32_t left;
+    int32_t right;
+    if (!prv_row_span(menu, i, &center_y, &left, &right)) {
       continue;
     }
-    // Keep each row inside the round screen at its height
-    const int32_t dy = center_y - CENTER_Y;
-    const int32_t half_chord = prv_isqrt(MAX((int64_t)SCREEN_RADIUS * SCREEN_RADIUS - dy * dy, 0));
-    const int32_t left = MAX(CENTER_X - half_chord + ROW_EDGE_GAP, TEXT_LEFT);
-    const int32_t right = MIN(CENTER_X + half_chord - ROW_EDGE_GAP, TEXT_RIGHT);
-    if (right - left < ROW_MIN_WIDTH) {
+    if (grid) {
+      prv_draw_grid_row(menu, ctx, i, center_y, shift);
       continue;
     }
 
@@ -931,7 +1004,18 @@ static void prv_tap(const Recognizer *recognizer, RecognizerEvent event) {
   if ((from_first < 0) || (point.x < TEXT_LEFT - TAP_SLACK_PX)) {
     return;
   }
-  const int32_t index = from_first / row_height;
+  const int32_t row = from_first / row_height;
+  int32_t index = row;
+  const uint16_t columns = prv_columns(menu);
+  if (columns > 1) {
+    int32_t left;
+    int32_t right;
+    prv_grid_span(menu, &left, &right);
+    if ((point.x < left) || (point.x >= right)) {
+      return;
+    }
+    index = (row * columns) + ((point.x - left) * columns / (right - left));
+  }
   if (index < prv_count(menu)) {
     s_in_touch = true;
     prv_activate(menu, (uint16_t)index);
@@ -1117,7 +1201,8 @@ static void prv_glide_stopped(Animation *animation, bool finished, void *context
 
 //! Glides the rows to show the selection
 static void prv_selection_changed(PillMenu *menu, bool animated) {
-  const int32_t target = prv_list_scroll(prv_selected(menu), prv_count(menu), menu->row_height);
+  const int32_t target = prv_list_scroll(prv_selected(menu) / prv_columns(menu),
+                                         prv_row_count(menu), menu->row_height);
   prv_unschedule(&menu->glide);
   layer_mark_dirty(menu->layer);
   if (animated && (target != menu->list_pos)) {
