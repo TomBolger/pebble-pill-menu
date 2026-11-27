@@ -1,0 +1,39 @@
+{
+  "name": "pill-menu-example",
+  "author": "Tom Bolger",
+  "version": "1.0.0",
+  "private": true,
+  "keywords": [
+    "pebble-app"
+  ],
+  "dependencies": {
+    "pebble-pill-menu": "file:.."
+  },
+  "pebble": {
+    "displayName": "Pill Menu",
+    "uuid": "7b0a3f4e-5d1c-4f0e-9a4b-2a6c8e1d3f50",
+    "sdkVersion": "3",
+    "enableMultiJS": true,
+    "targetPlatforms": [
+      "aplite",
+      "basalt",
+      "chalk",
+      "diorite",
+      "emery",
+      "flint",
+      "gabbro"
+    ],
+    "watchapp": {
+      "watchface": false
+    },
+    "resources": {
+      "media": [
+        {
+          "type": "raw",
+          "name": "MORE_ICON",
+          "file": "images/more.pdc"
+        }
+      ]
+    }
+  }
+}
