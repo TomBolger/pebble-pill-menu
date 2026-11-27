@@ -43,6 +43,8 @@
 #define LARGE_SHAPE_RADIUS 64
 //! The row's content is clipped to the morphing shape in this many bands
 #define CONTENT_BANDS 6
+//! The most the origin's content snapshot takes
+#define SNAPSHOT_MAX_BYTES (32 * 1024)
 //! A menu's pill is this much shorter than its row, at the top and at the bottom
 #define PILL_INSET_Y 3
 
@@ -117,6 +119,8 @@ struct PillMenu {
   PillMenuShape pill;
   GRect row;
   GColor8 *content;
+  //! The part of the origin on screen, which the content holds
+  GRect snap;
   //! The window's background beside the origin, to hide the origin as the window slides away
   GColor cover;
   // Without one: the circle it starts as, in polar form around the screen centre
@@ -372,7 +376,7 @@ static void prv_fill_large(GBitmap *fb, GRect clip, const PillMenuShape *shape, 
 
 //! The origin's content, \a shift to the left, inside \a band
 static void prv_blit_content(PillMenu *menu, GBitmap *fb, GRect band, int16_t shift) {
-  const GRect src = menu->pill.box;
+  const GRect src = menu->snap;
   const int16_t x0 = MAX(band.origin.x, src.origin.x + shift);
   const int16_t x1 = MIN(band.origin.x + band.size.w, src.origin.x + src.size.w + shift);
   const int16_t y0 = MAX(band.origin.y, src.origin.y);
@@ -503,7 +507,22 @@ static void prv_capture(PillMenu *menu, GContext *ctx) {
     const GRect box = menu->pill.box;
     menu->row = GRect(box.origin.x, box.origin.y - PILL_INSET_Y, box.size.w,
                       box.size.h + (2 * PILL_INSET_Y));
-    menu->content = malloc((size_t)box.size.w * box.size.h);
+    // Only what is on screen: a tall origin, such as a long message, may reach far past it
+    GRect snap = box;
+    grect_clip(&snap, &GRect(0, 0, PBL_DISPLAY_WIDTH, PBL_DISPLAY_HEIGHT));
+    // and at most half the free heap, keeping the rows nearest its middle
+    const int32_t budget = MIN((int32_t)heap_bytes_free() / 2, SNAPSHOT_MAX_BYTES);
+    const int16_t rows = (snap.size.w > 0) ? (int16_t)MIN(snap.size.h, budget / snap.size.w) : 0;
+    if (rows < snap.size.h) {
+      const int16_t middle = MIN(MAX(box.origin.y + (box.size.h / 2), snap.origin.y + (rows / 2)),
+                                 snap.origin.y + snap.size.h - ((rows + 1) / 2));
+      snap.origin.y = middle - (rows / 2);
+      snap.size.h = rows;
+    }
+    if ((snap.size.w > 0) && (snap.size.h > 0)) {
+      menu->snap = snap;
+      menu->content = malloc((size_t)snap.size.w * snap.size.h);
+    }
   }
   if (menu->from_origin) {
     // The window's background next to the origin: the colour most of a few points there have
@@ -540,18 +559,14 @@ static void prv_capture(PillMenu *menu, GContext *ctx) {
     }
   }
   if (menu->content) {
-    const GRect box = menu->pill.box;
+    const GRect box = menu->snap;
     GColor8 *out = menu->content;
     for (int16_t y = box.origin.y; y < box.origin.y + box.size.h; y++) {
-      const bool on_screen = (y >= 0) && (y < PBL_DISPLAY_HEIGHT);
-      GBitmapDataRowInfo info = {0};
-      if (on_screen) {
-        info = gbitmap_get_data_row_info(fb, (uint16_t)y);
-      }
+      const GBitmapDataRowInfo info = gbitmap_get_data_row_info(fb, (uint16_t)y);
       for (int16_t x = box.origin.x; x < box.origin.x + box.size.w; x++, out++) {
         out->argb = 0;
-        if (on_screen && (x >= info.min_x) && (x <= info.max_x) &&
-            prv_inside(&menu->pill, x, y, 1) && (info.data[x] != color.argb)) {
+        if ((x >= info.min_x) && (x <= info.max_x) && prv_inside(&menu->pill, x, y, 1) &&
+            (info.data[x] != color.argb)) {
           out->argb = info.data[x];
         }
       }
