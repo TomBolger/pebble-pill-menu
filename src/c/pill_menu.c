@@ -51,7 +51,7 @@
 #define OPEN_MS         320
 #define GLIDE_MS        150
 #define CLICK_REPEAT_MS 100
-#define MAX_DEPTH       4
+#define MAX_DEPTH       8
 //! Thin levels have this many items to a row
 #define GRID_COLUMNS 3
 
