@@ -244,8 +244,9 @@ On round watches:
 - `align` is ignored: rows are laid out around the middle of the screen.
   There are no separators.
 - **`Thin` levels are a grid**, three to a row, as the firmware's ActionMenu
-  draws them on round. Up and Down move one item at a time, and the selected
-  item sits on a disc in the menu colour.
+  draws them on round. Up and Down move one item at a time, a drag a grid row
+  at a time, and the selected item sits on a pill in the menu colour, round
+  for a glyph and as wide as a longer label.
 - **Touch (gabbro):** tap a row, drag to move, swipe right to close, with the
   SDK's gesture recognizers. The firmware hands an app's recognizers touches
   only once the app has called `app_touch_navigation_enable(true)` and the user

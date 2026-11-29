@@ -69,7 +69,7 @@ typedef struct PillMenuConfig {
   const PillMenuLevel *root_level;
   void *context;
   struct {
-    //! Round: the circle, the selected row's pill and the selected grid item's disc. Match your
+    //! Round: the circle, the selected row's pill and the selected grid item's. Match your
     //! MenuLayer's highlight colour when opening from one. Black in the light theme and white in
     //! the dark one if left clear.
     GColor background;
