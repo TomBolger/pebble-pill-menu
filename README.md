@@ -257,6 +257,28 @@ On round watches:
 - **A held Select.** If your window subscribes a long click on Select, the SDK
   holds single clicks back until the button comes up, which delays opening.
 
+## Firmware that draws ActionMenus this way
+
+Some PebbleOS builds for round watches show every app's plain `ActionMenu` as
+this menu already: `action_menu_open()` opens it in a window of its own, the
+circle swinging in from above the screen, with the rows in the system dark
+mode and the end-of-list pulse as the user set it. On those, an app needs no
+package for that look, and the firmware's menu costs it no code.
+
+The package is still what gives you, on any firmware:
+
+- the circle growing out of the row or shape the menu opened from
+  (`menu_layer`, `origin`), and closing back into it;
+- an icon in the circle, themes and row colours;
+- the same menu on firmware that draws the `ActionMenu` with its ring, such as
+  older releases and every Chalk watch.
+
+If you need none of these, call `action_menu_open()` and let the firmware
+choose. The firmware's menu needs a build for the watch's own display: an app
+built only for Chalk runs on a Pebble Round 2 at 180 px, where the firmware
+gives it the `ActionMenu` with its ring, while this package draws its menu at
+that size.
+
 ## How close is it to the firmware menu?
 
 The geometry, timing, curves and integer math are the firmware's, from
