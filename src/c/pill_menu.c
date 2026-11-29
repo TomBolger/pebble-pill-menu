@@ -1125,8 +1125,19 @@ static void prv_touch_drag(PillMenu *menu, const Recognizer *recognizer) {
   }
 }
 
-static void prv_pan(const Recognizer *recognizer, RecognizerEvent event) {
+//! The open menu, if \a recognizer is one of its own: one left on a window by a menu that closed
+//! does nothing
+static PillMenu *prv_menu_for(const Recognizer *recognizer) {
   PillMenu *menu = s_menu;
+  if (!menu ||
+      ((recognizer != menu->tap) && (recognizer != menu->pan) && (recognizer != menu->swipe))) {
+    return NULL;
+  }
+  return menu;
+}
+
+static void prv_pan(const Recognizer *recognizer, RecognizerEvent event) {
+  PillMenu *menu = prv_menu_for(recognizer);
   if (!prv_accepts_input(menu)) {
     return;
   }
@@ -1144,7 +1155,7 @@ static void prv_pan(const Recognizer *recognizer, RecognizerEvent event) {
 }
 
 static void prv_tap(const Recognizer *recognizer, RecognizerEvent event) {
-  PillMenu *menu = s_menu;
+  PillMenu *menu = prv_menu_for(recognizer);
   if ((event != RecognizerEvent_Completed) || !prv_accepts_input(menu)) {
     return;
   }
@@ -1175,7 +1186,7 @@ static void prv_tap(const Recognizer *recognizer, RecognizerEvent event) {
 }
 
 static void prv_swipe(const Recognizer *recognizer, RecognizerEvent event) {
-  PillMenu *menu = s_menu;
+  PillMenu *menu = prv_menu_for(recognizer);
   if ((event == RecognizerEvent_Completed) &&
       (swipe_recognizer_get_direction(recognizer) == SwipeDirection_Right) &&
       prv_accepts_input(menu)) {
@@ -1186,7 +1197,11 @@ static void prv_swipe(const Recognizer *recognizer, RecognizerEvent event) {
 }
 
 static void prv_touch_register(PillMenu *menu) {
-  prv_detach_now();
+  // A menu closed by a tap, e.g. with a result window, leaves its recognizers to the timer, as
+  // this one may open from its did_close inside the tap
+  if (!s_in_touch) {
+    prv_detach_now();
+  }
   menu->tap = tap_recognizer_create(prv_tap, NULL);
   menu->pan = pan_recognizer_create(prv_pan, NULL, PanAxis_Vertical);
   menu->swipe = swipe_recognizer_create(prv_swipe, NULL, SwipeDirection_Right);
@@ -1202,6 +1217,10 @@ static void prv_touch_register(PillMenu *menu) {
 
 static void prv_touch_deregister(PillMenu *menu) {
   window_set_touch_bridge_disabled(menu->window, menu->config.touch_bridge_disabled);
+  if (!s_in_touch) {
+    // An earlier menu's, before they are forgotten
+    prv_detach_now();
+  }
   s_detach.window = menu->window;
   s_detach.recognizers[0] = menu->tap;
   s_detach.recognizers[1] = menu->pan;
