@@ -1549,11 +1549,17 @@ static void prv_apply_colors(PillMenu *menu) {
   const bool dark = config->theme == PillMenuThemeDark;
   const GColor theme_bg = dark ? GColorBlack : GColorWhite;
   const GColor theme_fg = dark ? GColorWhite : GColorBlack;
-  menu->color = (config->colors.background.argb & 0xc0) ? config->colors.background : theme_fg;
-  menu->text_color = (config->colors.foreground.argb & 0xc0) ? config->colors.foreground
-                                                             : gcolor_legible_over(menu->color);
   menu->background = (config->rows.background.argb & 0xc0) ? config->rows.background : theme_bg;
   menu->foreground = (config->rows.foreground.argb & 0xc0) ? config->rows.foreground : theme_fg;
+  // Each where it shows against what it is drawn on, as the firmware takes an app's colours
+  menu->color = config->colors.background;
+  if (!(menu->color.argb & 0xc0) || gcolor_equal(menu->color, menu->background)) {
+    menu->color = menu->foreground;
+  }
+  menu->text_color = config->colors.foreground;
+  if (!(menu->text_color.argb & 0xc0) || gcolor_equal(menu->text_color, menu->color)) {
+    menu->text_color = gcolor_legible_over(menu->color);
+  }
 }
 
 void pill_menu_set_colors(PillMenu *menu, PillMenuTheme theme, GColor background,

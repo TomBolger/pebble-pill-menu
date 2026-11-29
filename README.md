@@ -199,10 +199,12 @@ are the highlight colour, with white text, and the icon keeps its own colours.
 | --- | --- | --- |
 | Rows' background | white | black |
 | Rows' text | black | white |
-| Circle, selected pill, grid disc (`colors.background`) | black, unless given | white, unless given |
+| Circle and selected pill (`colors.background`) | the rows' text colour, unless given | the same |
 | Selected text (`colors.foreground`) | black or white, whichever reads, unless given | the same |
 
-Explicit `colors` and `rows` override the theme. The firmware defaults to dark
+Explicit `colors` and `rows` override the theme. A `colors.background` that is
+the rows' background, which would leave the circle invisible, is taken as
+unset, and so is a `colors.foreground` that is the same as the circle. The firmware defaults to dark
 mode off, hence light. To follow your app's own dark setting, pass it in each
 config, including menus you open from `did_close`. If it can change while a
 menu is open, call `pill_menu_set_colors()` to recolour that menu. On firmware with the

@@ -70,10 +70,11 @@ typedef struct PillMenuConfig {
   void *context;
   struct {
     //! Round: the circle, the selected row's pill and the selected grid item's. Match your
-    //! MenuLayer's highlight colour when opening from one. Black in the light theme and white in
-    //! the dark one if left clear.
+    //! MenuLayer's highlight colour when opening from one. The rows' text colour if left clear,
+    //! or if it is the rows' background.
     GColor background;
     //! Round: the selected row's text; black or white, whichever reads on .background, if clear
+    //! or the same as .background
     GColor foreground;
   } colors;
   PillMenuDidCloseCb will_close;
