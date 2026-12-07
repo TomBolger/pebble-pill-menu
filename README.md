@@ -246,14 +246,20 @@ On round watches:
 - `align` is ignored: rows are laid out around the middle of the screen.
   There are no separators.
 - **`Thin` levels are a grid**, three to a row, as the firmware's ActionMenu
-  draws them on round. Up and Down move one item at a time, a drag a grid row
-  at a time, and the selected item sits on a pill in the menu colour, round
-  for a glyph and as wide as a longer label.
-- **Touch (gabbro):** tap a row, drag to move, swipe right to close, with the
-  SDK's gesture recognizers. The firmware hands an app's recognizers touches
-  only once the app has called `app_touch_navigation_enable(true)` and the user
-  has Touch on, as for a MenuLayer. While open, the window's touch bridge is
-  turned off, and back on when the menu closes. Not yet tried on a watch.
+  draws them on round. Up and Down move one item at a time, and the selected
+  item sits on a pill in the menu colour, round for a glyph and as wide as a
+  longer label.
+- **Touch (gabbro):** tap a row to do it, swipe right to close. A drag moves
+  the rows with the finger when they don't all fit, and does nothing when they
+  do. The pill stays on its row, or, where that row would leave the screen,
+  at the edge, on the row under it; nothing is done until a tap or Select.
+  On lifting, the rows settle onto their rows with a Moook, or coast on after
+  a flick and rubber-band at the ends, as the firmware's touch lists do. This
+  uses the SDK's gesture recognizers. The firmware hands an app's recognizers
+  touches only once the app has called `app_touch_navigation_enable(true)` and
+  the user has Touch on, as for a MenuLayer. While open, the window's touch
+  bridge is turned off, and back on when the menu closes. Not yet tried on a
+  watch.
 - **A held Select.** If your window subscribes a long click on Select, the SDK
   holds single clicks back until the button comes up, which delays opening.
 
